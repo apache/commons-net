@@ -25,8 +25,8 @@ import java.io.Writer;
  * with double dots appearing at the beginning of lines which do not signal end of message yet start with a dot. Various Internet protocols such as
  * NNTP and POP3 produce messages of this type.
  * <p>
- * This class handles the doubling of line-starting periods, converts single linefeeds to NETASCII newlines, and on closing will send the final message
- * terminator dot and NETASCII newline sequence.
+ * This class handles the doubling of line-starting periods, converts single carriage returns and linefeeds to NETASCII newlines, and on closing will send
+ * the final message terminator dot and NETASCII newline sequence.
  * </p>
  */
 public final class DotTerminatedMessageWriter extends Writer {
@@ -118,7 +118,8 @@ public final class DotTerminatedMessageWriter extends Writer {
 
     /**
      * Writes a character to the output. Note that a call to this method may result in multiple writes to the underling Writer in order to convert naked
-     * linefeeds to NETASCII line separators and to double line-leading periods. This is transparent to the programmer and is only mentioned for completeness.
+     * carriage returns and linefeeds to NETASCII line separators and to double line-leading periods. This is transparent to the programmer and is only
+     * mentioned for completeness.
      *
      * @param ch The character to write.
      * @throws IOException If an error occurs while writing to the underlying output.
@@ -126,6 +127,11 @@ public final class DotTerminatedMessageWriter extends Writer {
     @Override
     public void write(final int ch) throws IOException {
         synchronized (lock) {
+            if (state == LAST_WAS_CR_STATE && ch != '\n') {
+                // Complete a naked CR to CRLF, as some servers treat a lone CR as a line break.
+                output.write('\n');
+                state = LAST_WAS_NL_STATE;
+            }
             switch (ch) {
             case '\r':
                 state = LAST_WAS_CR_STATE;

@@ -27,6 +27,13 @@ import org.junit.jupiter.api.Test;
 class DotTerminatedMessageWriterTest {
 
     @Test
+    void testBareCarriageReturnBeforeDotCannotTerminateEarly() throws IOException {
+        // Some servers treat a lone CR as a line break, so CR "." CR LF must not reach them unstuffed.
+        assertEquals("a\r\n..\r\nINJECT\r\n.\r\n", write("a\r.\r\nINJECT"));
+        assertEquals("a\r\nb\r\n.\r\n", write("a\rb"));
+    }
+
+    @Test
     void testDoubleLeadingDotOnFirstLine() throws IOException {
         // A leading dot on the first line must be doubled, otherwise it is
         // indistinguishable from the message terminator.
