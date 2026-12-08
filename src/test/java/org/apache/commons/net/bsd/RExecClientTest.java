@@ -17,20 +17,45 @@
 
 package org.apache.commons.net.bsd;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Socket;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Tests {@link RExecClient}.
  */
 class RExecClientTest {
+
+    private static final class DisconnectClient extends RExecClient {
+        private boolean socketClosed;
+
+        DisconnectClient(final InputStream errorStream, final Error socketFailure) {
+            _errorStream_ = errorStream;
+            _socket_ = new Socket() {
+                @Override
+                public synchronized void close() {
+                    socketClosed = true;
+                    if (socketFailure != null) {
+                        throw socketFailure;
+                    }
+                }
+            };
+        }
+    }
 
     private RExecClient newClient() {
         return new RExecClient();
@@ -44,6 +69,25 @@ class RExecClientTest {
     @Test
     void testDefaultPort() {
         assertEquals(RExecClient.DEFAULT_PORT, newClient().getDefaultPort());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void testDisconnectClosesPrimaryAfterErrorStreamFails(final boolean failPrimary) {
+        final IOException errorStreamFailure = new IOException("secondary stream");
+        final Error socketFailure = failPrimary ? new AssertionError("primary socket") : null;
+        final InputStream errorStream = new ByteArrayInputStream(new byte[0]) {
+            @Override
+            public void close() throws IOException {
+                throw errorStreamFailure;
+            }
+        };
+        final DisconnectClient client = new DisconnectClient(errorStream, socketFailure);
+        final IOException failure = assertThrows(IOException.class, client::disconnect);
+        assertSame(errorStreamFailure, failure);
+        assertTrue(client.socketClosed);
+        assertNull(client.getErrorStream());
+        assertArrayEquals(failPrimary ? new Throwable[] { socketFailure } : new Throwable[0], failure.getSuppressed());
     }
 
     @Test

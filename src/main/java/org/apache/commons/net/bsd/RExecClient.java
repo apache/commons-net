@@ -106,8 +106,20 @@ public class RExecClient extends SocketClient {
      */
     @Override
     public void disconnect() throws IOException {
-        IOUtils.close(_errorStream_);
+        final InputStream errorStream = _errorStream_;
         _errorStream_ = null;
+        try {
+            IOUtils.close(errorStream);
+        } catch (final IOException | RuntimeException | Error failure) {
+            try {
+                super.disconnect();
+            } catch (final IOException | RuntimeException | Error suppressed) {
+                if (failure != suppressed) {
+                    failure.addSuppressed(suppressed);
+                }
+            }
+            throw failure;
+        }
         super.disconnect();
     }
 
