@@ -38,10 +38,17 @@ public class PrintCommandListener implements ProtocolCommandListener {
     private static final String CMD_LOGIN = "LOGIN";
     private static final String CMD_USER = "USER";
     private static final String CMD_PASS = "PASS";
+    private static final String CMD_AUTH = "AUTH"; // SMTP and POP3
+    private static final String CMD_AUTHENTICATE = "AUTHENTICATE"; // IMAP
+    private static final String SMTP_AUTH_CONTINUE = "334";
+    private static final String SASL_CONTINUE = "+"; // POP3 and IMAP
+    private static final String POP3_OK = "+OK";
     private final PrintWriter writer;
     private final boolean noLogin;
     private final char eolMarker;
     private final boolean showDirection;
+    /** Whether a SASL exchange started by AUTH or AUTHENTICATE is in progress; the lines the client sends during it carry the credentials. */
+    private boolean inSaslExchange;
 
     /**
      * Constructs an instance which prints everything using the default Charset.
@@ -164,6 +171,13 @@ public class PrintCommandListener implements ProtocolCommandListener {
         return msg;
     }
 
+    /**
+     * Tests whether a reply asks the client for the next step of a SASL exchange: "334 ..." for SMTP, "+ ..." for POP3 and IMAP (POP3 uses "+OK" for success).
+     */
+    private static boolean isSaslContinuation(final String reply) {
+        return reply.startsWith(SMTP_AUTH_CONTINUE) || reply.startsWith(SASL_CONTINUE) && !reply.startsWith(POP3_OK);
+    }
+
     @Override
     public void protocolCommandSent(final ProtocolCommandEvent event) {
         if (showDirection) {
@@ -179,7 +193,12 @@ public class PrintCommandListener implements ProtocolCommandListener {
                 msg = msg.substring(0, msg.indexOf(CMD_LOGIN) + CMD_LOGIN.length());
                 writer.print(msg);
                 writer.println(HIDDEN_MARKER); // Don't bother with EOL marker for this!
+            } else if (inSaslExchange) { // Base64 response to AUTH or AUTHENTICATE, carries the credentials
+                writer.println(HIDDEN_MARKER); // Don't bother with EOL marker for this!
             } else {
+                if (CMD_AUTH.equals(cmd) || CMD_AUTHENTICATE.equals(cmd)) {
+                    inSaslExchange = true;
+                }
                 writer.print(getPrintableString(getMessage(event)));
             }
         } else {
@@ -194,6 +213,9 @@ public class PrintCommandListener implements ProtocolCommandListener {
             writer.print(DIRECTION_MARKER_RECEIVE);
         }
         final String message = getMessage(event);
+        if (inSaslExchange && !isSaslContinuation(message)) {
+            inSaslExchange = false; // the exchange ended, successfully or not
+        }
         final char last = message.charAt(message.length() - 1);
         writer.print(message);
         if (last != '\r' && last != '\n') {
