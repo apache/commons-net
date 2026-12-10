@@ -300,9 +300,7 @@ final class TelnetInputStream extends BufferedInputStream implements Runnable {
             ch &= 0xff;
 
             /* Code Section added for supporting AYT (start) */
-            synchronized (client) {
-                client.processAYTResponse();
-            }
+            client.processAYTResponse();
             /* Code Section added for supporting AYT (end) */
 
             /* Code Section added for supporting spystreams (start) */
