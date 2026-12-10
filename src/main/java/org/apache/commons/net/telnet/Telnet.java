@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
 
 import org.apache.commons.net.SocketClient;
 
@@ -108,6 +109,16 @@ class Telnet extends SocketClient {
      * flag for AYT
      */
     private volatile boolean aytFlag = true;
+
+    /**
+     * number of threads currently awaiting an AYT response (guarded by aytMonitor)
+     */
+    private int aytWaiters;
+
+    /**
+     * monotonic sequence incremented on each observed AYT response (guarded by aytMonitor)
+     */
+    private long aytResponseSeq;
     /* Code Section added for supporting AYT (end) */
 
     /**
@@ -206,22 +217,45 @@ class Telnet extends SocketClient {
      * @return true if AYT received a response, false otherwise
      **/
     final boolean _sendAYT(final Duration timeout) throws IOException, IllegalArgumentException, InterruptedException {
-        boolean retValue = false;
+        final long timeoutMillis = timeout.toMillis();
+        if (timeoutMillis < 0) {
+            throw new IllegalArgumentException("timeout value is negative");
+        }
+        final long startSeq;
         synchronized (aytMonitor) {
+            startSeq = aytResponseSeq;
+            aytWaiters++;
+            aytFlag = false;
+        }
+        try {
             synchronized (this) {
-                aytFlag = false;
                 _output_.write(COMMAND_AYT);
                 _output_.flush();
             }
-            aytMonitor.wait(timeout.toMillis());
-            if (!aytFlag) {
-                aytFlag = true;
-            } else {
-                retValue = true;
+            synchronized (aytMonitor) {
+                if (timeoutMillis == 0) {
+                    while (aytResponseSeq == startSeq) {
+                        aytMonitor.wait(0);
+                    }
+                } else {
+                    final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+                    while (aytResponseSeq == startSeq) {
+                        final long remainingNanos = deadline - System.nanoTime();
+                        if (remainingNanos <= 0) {
+                            break;
+                        }
+                        aytMonitor.wait(remainingNanos / 1_000_000L, (int) (remainingNanos % 1_000_000L));
+                    }
+                }
+                return aytResponseSeq != startSeq;
+            }
+        } finally {
+            synchronized (aytMonitor) {
+                if (--aytWaiters == 0) {
+                    aytFlag = true;
+                }
             }
         }
-
-        return retValue;
     }
     /* Code Section added for supporting AYT (end) */
 
@@ -336,11 +370,14 @@ class Telnet extends SocketClient {
     /**
      * Processes the response of an AYT
      */
-    final synchronized void processAYTResponse() {
+    final void processAYTResponse() {
         if (!aytFlag) {
             synchronized (aytMonitor) {
-                aytFlag = true;
-                aytMonitor.notifyAll();
+                if (!aytFlag) {
+                    aytResponseSeq++;
+                    aytFlag = true;
+                    aytMonitor.notifyAll();
+                }
             }
         }
     }
