@@ -280,26 +280,39 @@ public class FTPSClient extends FTPClient {
     @Override
     protected Socket _openDataConnection_(final String command, final String arg) throws IOException {
         final Socket socket = openDataSecureConnection(command, arg);
-        _prepareDataSocket_(socket);
-        if (socket instanceof SSLSocket) {
-            final SSLSocket sslSocket = (SSLSocket) socket;
-            sslSocket.setUseClientMode(isClientMode);
-            sslSocket.setEnableSessionCreation(isCreation);
-            // server mode
-            if (!isClientMode) {
-                sslSocket.setNeedClientAuth(isNeedClientAuth);
-                sslSocket.setWantClientAuth(isWantClientAuth);
+        try {
+            _prepareDataSocket_(socket);
+            if (socket instanceof SSLSocket) {
+                final SSLSocket sslSocket = (SSLSocket) socket;
+                sslSocket.setUseClientMode(isClientMode);
+                sslSocket.setEnableSessionCreation(isCreation);
+                // server mode
+                if (!isClientMode) {
+                    sslSocket.setNeedClientAuth(isNeedClientAuth);
+                    sslSocket.setWantClientAuth(isWantClientAuth);
+                }
+                if (suites != null) {
+                    sslSocket.setEnabledCipherSuites(suites);
+                }
+                if (protocols != null) {
+                    sslSocket.setEnabledProtocols(protocols);
+                }
+                sslSocket.startHandshake();
+                verifyHostName(sslSocket);
             }
-            if (suites != null) {
-                sslSocket.setEnabledCipherSuites(suites);
+            return socket;
+        } catch (final IOException | RuntimeException | Error e) {
+            if (socket != null) {
+                try {
+                    socket.close();
+                } catch (final IOException | RuntimeException | Error closeFailure) {
+                    if (closeFailure != e) {
+                        e.addSuppressed(closeFailure);
+                    }
+                }
             }
-            if (protocols != null) {
-                sslSocket.setEnabledProtocols(protocols);
-            }
-            sslSocket.startHandshake();
-            verifyHostName(sslSocket);
+            throw e;
         }
-        return socket;
     }
 
     /**
