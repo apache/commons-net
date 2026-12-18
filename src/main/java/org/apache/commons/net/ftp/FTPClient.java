@@ -965,6 +965,7 @@ public class FTPClient extends FTP implements Configurable {
         }
         OutputStream output = null;
         CSL csl = null;
+        Throwable failure = null;
         try {
             if (fileType == ASCII_FILE_TYPE) {
                 output = new ToNetASCIIOutputStream(getBufferedOutputStream(socket.getOutputStream()));
@@ -980,13 +981,26 @@ public class FTPClient extends FTP implements Configurable {
             socket.close(); // done writing the file
             // Get the transfer response
             return completePendingCommand();
-        } catch (final IOException e) {
-            IOUtils.closeQuietly(output); // ignore close errors here
-            IOUtils.closeQuietly(socket); // ignore close errors here
+        } catch (final IOException | RuntimeException | Error e) {
+            failure = e;
+            try {
+                IOUtils.closeQuietly(output);
+            } finally {
+                IOUtils.closeQuietly(socket);
+            }
             throw e;
         } finally {
             if (csl != null) {
-                cslDebug = csl.cleanUp(); // fetch any outstanding keepalive replies
+                try {
+                    cslDebug = csl.cleanUp(); // fetch any outstanding keepalive replies
+                } catch (final IOException | RuntimeException | Error e) {
+                    if (failure == null) {
+                        throw e;
+                    }
+                    if (failure != e) {
+                        failure.addSuppressed(e);
+                    }
+                }
             }
         }
     }

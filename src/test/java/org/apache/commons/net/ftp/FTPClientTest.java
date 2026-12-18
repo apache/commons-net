@@ -23,14 +23,24 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.net.InetAddress;
+import java.net.Socket;
+import java.net.SocketException;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.commons.net.ftp.parser.UnixFTPEntryParser;
+import org.apache.commons.net.io.CopyStreamAdapter;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class FTPClientTest {
 
@@ -293,5 +303,80 @@ class FTPClientTest {
         engine.readServerList(new ByteArrayInputStream(baos.toByteArray()), null); // use default encoding
         files = engine.getFiles();
         assertEquals(2, files.length);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void testStoreFileClosesDataSocketAfterUncheckedTransferFailure(final boolean failInListener) throws IOException {
+        final IllegalStateException transferFailure = new IllegalStateException("Transfer failed");
+        final SocketException keepAliveFailure = new SocketException("Could not restore the control timeout");
+        final AtomicBoolean sourceClosed = new AtomicBoolean();
+        final AtomicBoolean commandCompleted = new AtomicBoolean();
+        try (Socket dataSocket = new Socket() {
+            @Override
+            public OutputStream getOutputStream() {
+                return new ByteArrayOutputStream();
+            }
+        }) {
+            final FTPClient client = new FTPClient() {
+                private int setTimeoutCalls;
+
+                @Override
+                protected Socket _openDataConnection_(final String command, final String remote) {
+                    return dataSocket;
+                }
+
+                @Override
+                public boolean completePendingCommand() {
+                    commandCompleted.set(true);
+                    return true;
+                }
+
+                @Override
+                public int getSoTimeout() {
+                    return 0;
+                }
+
+                @Override
+                public void setSoTimeout(final int timeout) throws SocketException {
+                    if (++setTimeoutCalls == 2) {
+                        throw keepAliveFailure;
+                    }
+                }
+            };
+            if (failInListener) {
+                client.setCopyStreamListener(new CopyStreamAdapter() {
+                    @Override
+                    public void bytesTransferred(final long totalBytesTransferred, final int bytesTransferred, final long streamSize) {
+                        throw transferFailure;
+                    }
+                });
+            } else {
+                client.setControlKeepAliveTimeout(Duration.ofDays(1));
+            }
+            final ByteArrayInputStream local = new ByteArrayInputStream(new byte[] {'a'}) {
+                @Override
+                public void close() {
+                    sourceClosed.set(true);
+                }
+
+                @Override
+                public synchronized int read(final byte[] bytes, final int offset, final int length) {
+                    if (!failInListener) {
+                        throw transferFailure;
+                    }
+                    return super.read(bytes, offset, length);
+                }
+            };
+            final Exception thrown = assertThrows(Exception.class, () -> client.storeFile("remote", local));
+            assertTrue(dataSocket.isClosed());
+            assertSame(transferFailure, thrown);
+            if (!failInListener) {
+                assertEquals(1, thrown.getSuppressed().length);
+                assertSame(keepAliveFailure, thrown.getSuppressed()[0]);
+            }
+            assertFalse(sourceClosed.get());
+            assertFalse(commandCompleted.get());
+        }
     }
 }
