@@ -119,12 +119,12 @@ public class TFTPClient extends TFTP {
      * @param fileName The name of the file to receive.
      * @param mode     The TFTP mode of the transfer (one of the MODE constants).
      * @param output   The OutputStream to which the file should be written.
-     * @param host     The remote host serving the file.
+     * @param host     The remote host serving the file. Replies from any other host are ignored.
      * @param port     The port number of the remote TFTP server.
      * @return number of bytes read
      * @throws IOException If an I/O error occurs. The nature of the error will be reported in the message.
      */
-    public int receiveFile(final String fileName, final int mode, OutputStream output, InetAddress host, final int port) throws IOException {
+    public int receiveFile(final String fileName, final int mode, OutputStream output, final InetAddress host, final int port) throws IOException {
         int bytesRead = 0;
         int lastBlock = 0;
         int block = 1;
@@ -151,11 +151,11 @@ public class TFTPClient extends TFTP {
                 do { // until successful response
                     try {
                         final TFTPPacket received = bufferedReceive();
-                        // The first time we receive we get the port number and
-                        // answering host address (for hosts with multiple IPs)
+                        // The first time we receive we get the port number, but only from the host the
+                        // request was sent to; a reply from anywhere else is not ours to transfer with.
                         final int recdPort = received.getPort();
                         final InetAddress recdAddress = received.getAddress();
-                        if (justStarted) {
+                        if (justStarted && host.equals(recdAddress)) {
                             justStarted = false;
                             if (recdPort == port) { // must not use the control port here
                                 final TFTPErrorPacket error = new TFTPErrorPacket(recdAddress, recdPort, TFTPErrorPacket.UNKNOWN_TID, "INCORRECT SOURCE PORT");
@@ -164,11 +164,6 @@ public class TFTPClient extends TFTP {
                             }
                             hostPort = recdPort;
                             ack.setPort(hostPort);
-                            if (!host.equals(recdAddress)) {
-                                host = recdAddress;
-                                ack.setAddress(host);
-                                sent.setAddress(host);
-                            }
                         }
                         // Comply with RFC 783 indication that an error acknowledgment
                         // should be sent to originator if unexpected TID or host.
@@ -289,11 +284,11 @@ public class TFTPClient extends TFTP {
      * @param fileName The name the remote server should use when creating the file on its file system.
      * @param mode     The TFTP mode of the transfer (one of the MODE constants).
      * @param input    The input stream containing the data to be sent
-     * @param host     The remote host receiving the file.
+     * @param host     The remote host receiving the file. Replies from any other host are ignored.
      * @param port     The port number of the remote TFTP server.
      * @throws IOException If an I/O error occurs. The nature of the error will be reported in the message.
      */
-    public void sendFile(final String fileName, final int mode, InputStream input, InetAddress host, final int port) throws IOException {
+    public void sendFile(final String fileName, final int mode, InputStream input, final InetAddress host, final int port) throws IOException {
         int block = 0;
         int hostPort = 0;
         boolean justStarted = true;
@@ -322,9 +317,9 @@ public class TFTPClient extends TFTP {
                         final TFTPPacket received = bufferedReceive();
                         final InetAddress recdAddress = received.getAddress();
                         final int recdPort = received.getPort();
-                        // The first time we receive we get the port number and
-                        // answering host address (for hosts with multiple IPs)
-                        if (justStarted) {
+                        // The first time we receive we get the port number, but only from the host the
+                        // request was sent to; a reply from anywhere else is not ours to transfer with.
+                        if (justStarted && host.equals(recdAddress)) {
                             justStarted = false;
                             if (recdPort == port) { // must not use the control port here
                                 final TFTPErrorPacket error = new TFTPErrorPacket(recdAddress, recdPort, TFTPErrorPacket.UNKNOWN_TID, "INCORRECT SOURCE PORT");
@@ -333,11 +328,6 @@ public class TFTPClient extends TFTP {
                             }
                             hostPort = recdPort;
                             data.setPort(hostPort);
-                            if (!host.equals(recdAddress)) {
-                                host = recdAddress;
-                                data.setAddress(host);
-                                sent.setAddress(host);
-                            }
                         }
                         // Comply with RFC 783 indication that an error acknowledgment
                         // should be sent to originator if unexpected TID or host.
