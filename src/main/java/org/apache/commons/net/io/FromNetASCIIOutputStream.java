@@ -55,6 +55,7 @@ public final class FromNetASCIIOutputStream extends FilterOutputStream {
         }
         if (lastWasCR) {
             out.write('\r');
+            lastWasCR = false;
         }
         super.close();
     }
@@ -111,6 +112,9 @@ public final class FromNetASCIIOutputStream extends FilterOutputStream {
     private void writeInt(final int ch) throws IOException {
         switch (ch) {
         case '\r':
+            if (lastWasCR) {
+                out.write('\r');
+            }
             lastWasCR = true;
             // Don't write anything. We need to see if next one is linefeed
             break;
