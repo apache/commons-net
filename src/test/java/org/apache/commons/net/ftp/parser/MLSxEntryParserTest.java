@@ -38,7 +38,10 @@ class MLSxEntryParserTest extends AbstractFTPParseTest {
             "Type=cdir;Modify=20141022065102;UNIX.mode=0775; ", // no name
             "Type=dir;Size; missing =size", "Type=dir missing-semicolon", "Type= missing value and semicolon", " ", // no path
             "Modify=2014; Short stamp", "Type=pdir;Modify=20141205180002Z; /trailing chars in Modify",
-            "Type=dir;Modify=2014102206510x2.999;UNIX.mode=0775; modify has spurious chars", };
+            "Type=dir;Modify=2014102206510x2.999;UNIX.mode=0775; modify has spurious chars",
+            "Type=file;Size=431;UNIX.mode=7; short mode", "Type=file;Size=431;UNIX.mode=77; short mode",
+            "Type=file;Size=abc;UNIX.mode=0775; non-numeric size",
+            "Type=file;Size=99999999999999999999;UNIX.mode=0775; size overflow", };
 
     private static final String[] goodsamples = { "Type=cdir;Modify=20141022065102;UNIX.mode=0775; /commons/net",
             "Type=pdir;Modify=20141205180002;UNIX.mode=0775; /commons", "Type=file;Size=431;Modify=20130303210732;UNIX.mode=0664; HEADER.html",
