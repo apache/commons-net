@@ -411,7 +411,7 @@ public class NtpV3Impl implements NtpV3Packet {
         if (len > buf.length) {
             len = buf.length;
         }
-        System.arraycopy(incomingBuf, 0, buf, 0, len);
+        System.arraycopy(incomingBuf, srcDp.getOffset(), buf, 0, len);
         final DatagramPacket dp = getDatagramPacket();
         dp.setAddress(srcDp.getAddress());
         final int port = srcDp.getPort();
