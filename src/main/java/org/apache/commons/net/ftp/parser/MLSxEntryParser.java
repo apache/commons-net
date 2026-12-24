@@ -234,7 +234,11 @@ public class MLSxEntryParser extends FTPFileEntryParserImpl {
             switch (factname) {
             case "size":
             case "sizd":
-                file.setSize(Long.parseLong(factvalue));
+                try {
+                    file.setSize(Long.parseLong(factvalue));
+                } catch (final NumberFormatException e) {
+                    return null; // invalid size
+                }
                 break;
             case "modify": {
                 final Calendar parsed = parseGMTdateTime(factvalue);
@@ -264,6 +268,9 @@ public class MLSxEntryParser extends FTPFileEntryParserImpl {
                         file.setUser(factvalue);
                         break;
                     case "mode": {
+                        if (factvalue.length() < 3) {
+                            return null; // invalid mode, at least the last 3 digits are required
+                        }
                         final int off = factvalue.length() - 3; // only parse last 3 digits
                         for (int i = 0; i < 3; i++) {
                             final int ch = factvalue.charAt(off + i) - '0';
