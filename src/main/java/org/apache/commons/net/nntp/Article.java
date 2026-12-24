@@ -62,10 +62,10 @@ public class Article implements Threadable<Article> {
         }
         ps.println(article.getSubject() + "\t" + article.getFrom() + "\t" + article.getArticleId());
         if (article.kid != null) {
-            printThread(article.kid, depth + 1);
+            printThread(article.kid, depth + 1, ps);
         }
         if (article.next != null) {
-            printThread(article.next, depth);
+            printThread(article.next, depth, ps);
         }
     }
 
