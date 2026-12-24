@@ -154,6 +154,19 @@ class TestNtpPacket {
     }
 
     @Test
+    void testCreateFromBytesWithOffset() {
+        final int offset = 8;
+        final byte[] padded = new byte[offset + ntpPacket.length];
+        System.arraycopy(ntpPacket, 0, padded, offset, ntpPacket.length);
+        final NtpV3Packet expected = new NtpV3Impl();
+        expected.setDatagramPacket(new DatagramPacket(ntpPacket, ntpPacket.length));
+        final NtpV3Packet actual = new NtpV3Impl();
+        actual.setDatagramPacket(new DatagramPacket(padded, offset, ntpPacket.length));
+        assertEquals(expected, actual);
+        assertEquals(4, actual.getMode());
+    }
+
+    @Test
     void testCreateFromNullPacket() {
         final NtpV3Packet message = new NtpV3Impl();
         assertThrows(IllegalArgumentException.class, () -> message.setDatagramPacket(null));
