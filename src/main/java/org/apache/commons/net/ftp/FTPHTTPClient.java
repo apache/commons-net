@@ -33,6 +33,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 
+import org.apache.commons.io.IOUtils;
+
 /**
  * Experimental attempt at FTP client that tunnels over an HTTP proxy connection.
  *
@@ -142,15 +144,17 @@ public class FTPHTTPClient extends FTPClient {
         }
 
         final Socket socket = _socketFactory_.createSocket(proxyHost, proxyPort);
-        final InputStream is = socket.getInputStream();
-        final OutputStream os = socket.getOutputStream();
-        tunnelHandshake(passiveHost, getPassivePort(), is, os);
-        if (getRestartOffset() > 0 && !restart(getRestartOffset()) || !FTPReply.isPositivePreliminary(sendCommand(command, arg))) {
-            socket.close();
-            return null;
+        try {
+            tunnelHandshake(passiveHost, getPassivePort(), socket.getInputStream(), socket.getOutputStream());
+            if ((getRestartOffset() <= 0 || restart(getRestartOffset())) && FTPReply.isPositivePreliminary(sendCommand(command, arg))) {
+                return socket;
+            }
+        } catch (final IOException | RuntimeException e) {
+            IOUtils.closeQuietly(socket);
+            throw e;
         }
-
-        return socket;
+        socket.close();
+        return null;
     }
 
     @Override
